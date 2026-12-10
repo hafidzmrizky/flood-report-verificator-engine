@@ -6,7 +6,11 @@
     "dev": "bun run --watch src/index.ts"
   },
   "dependencies": {
-    "elysia": "latest"
+    "@elysiajs/cors": "^1.4.3",
+    "@elysiajs/cron": "^1.4.2",
+    "dotenv": "^18.0.10",
+    "elysia": "latest",
+    "firebase-admin": "^14.6.0"
   },
   "devDependencies": {
     "bun-types": "latest"
