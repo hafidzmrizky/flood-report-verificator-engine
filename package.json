@@ -2,18 +2,23 @@
   "name": "elysia",
   "version": "1.0.50",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "bun test",
     "dev": "bun run --watch src/index.ts"
   },
   "dependencies": {
+    "@elysia/cron": "^1.4.2",
     "@elysiajs/cors": "^1.4.3",
     "@elysiajs/cron": "^1.4.2",
+    "@google/genai": "^3.9.0",
     "dotenv": "^18.0.10",
     "elysia": "latest",
-    "firebase-admin": "^14.6.0"
+    "firebase-admin": "^13.6.1",
+    "onnxruntime-node": "^1.31.1",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
-    "bun-types": "latest"
+    "bun-types": "latest",
+    "typescript": "^7.0.2"
   },
   "module": "src/index.js"
 }
