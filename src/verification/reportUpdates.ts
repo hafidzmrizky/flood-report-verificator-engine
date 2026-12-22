@@ -1,6 +1,7 @@
 import { Timestamp } from "firebase-admin/firestore";
 import type { NearestSafeSpot } from "../services/safeSpots";
 import type { HazardTag } from "./config";
+import { isFloodHazardType, normalizeHazardType } from "./decision";
 
 export interface TimelineStep {
   step: number;
@@ -75,11 +76,14 @@ export interface VerifiedUpdateInput {
 export function buildVerifiedUpdate(input: VerifiedUpdateInput) {
   const { report, now } = input;
   const baseTimeline = buildBaseTimeline(report, now);
+  const confirmedLabel = isFloodHazardType(report.hazard_type)
+    ? "floodwater"
+    : normalizeHazardType(report.hazard_type).replace(/_/g, " ");
   const aiStep: TimelineStep = {
     step: baseTimeline.length + 1,
     status: "verified",
     title: "Verified by AI",
-    note: `${Math.round(input.confidenceScore * 100)}% confidence — floodwater confirmed`,
+    note: `${Math.round(input.confidenceScore * 100)}% confidence — ${confirmedLabel} confirmed`,
     actor_name: "AI Verification",
     actor_role: "ai",
     timestamp: now,

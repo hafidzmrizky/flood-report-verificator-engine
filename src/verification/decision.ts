@@ -32,9 +32,11 @@ export interface AggregatedSignals {
 }
 
 export interface DecisionInput {
+  hazardType?: string | null;
   location?: { latitude?: unknown; longitude?: unknown } | null;
   hasPhoto: boolean;
   hasVideo: boolean;
+  hasVisualMedia?: boolean;
   liveness: Pick<LivenessAssessment, "status" | "hard_fail_code">;
   signals: AggregatedSignals | null;
 }
@@ -45,6 +47,33 @@ export interface DecisionResult {
   confidence_score: number;
   rejection_reason: string | null;
   escalation_reasons: string[];
+}
+
+const FLOOD_HAZARD_TYPES = new Set([
+  "flood",
+  "flash_flood",
+  "floodwater",
+  "rising_water",
+  "submerged_road",
+  "standing_water",
+  "waterlogging",
+  "drain_overflow",
+  "river_overflow",
+]);
+
+export function normalizeHazardType(hazardType?: string | null): string {
+  if (typeof hazardType !== "string") return "";
+  return hazardType
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+}
+
+export function isFloodHazardType(hazardType?: string | null): boolean {
+  const normalized = normalizeHazardType(hazardType);
+  if (!normalized) return true;
+  return FLOOD_HAZARD_TYPES.has(normalized) || normalized.includes("flood") || normalized.includes("water");
 }
 
 const clamp01 = (val: number) => Math.max(0, Math.min(1, val));
@@ -161,6 +190,24 @@ export function decide(input: DecisionInput): DecisionResult {
       escalation_reasons: [],
     };
   }
+  if (!isFloodHazardType(input.hazardType)) {
+    if (input.hasVisualMedia === false) {
+      return {
+        action: "rejected",
+        decided_by: "rule",
+        confidence_score: 0.0,
+        rejection_reason: "No analyzable visual media frames were available.",
+        escalation_reasons: [],
+      };
+    }
+    return {
+      action: "escalate",
+      decided_by: null,
+      confidence_score: 0,
+      rejection_reason: null,
+      escalation_reasons: [`non_flood_hazard_type:${normalizeHazardType(input.hazardType)}`],
+    };
+  }
   if (!input.signals) {
     return {
       action: "rejected",
@@ -198,7 +245,7 @@ export function decide(input: DecisionInput): DecisionResult {
 
   const rejectionReason = input.signals.combined.clsVerdict === "normal_water"
     ? "Visual evidence shows a normal water body rather than an active flood hazard."
-    : "No flood hazard detected in submitted visual evidence.";
+    : "No hazard detected in submitted visual evidence.";
   return {
     action: "rejected",
     decided_by: "local_ensemble",
