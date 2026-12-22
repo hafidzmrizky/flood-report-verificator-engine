@@ -79,6 +79,7 @@ export const HAZARD_ENUM = [
   "stranded_vehicle",
   "stranded_people",
   "blocked_drain",
+  "blocked_route",
   "debris",
   "fallen_tree",
   "landslide_risk",

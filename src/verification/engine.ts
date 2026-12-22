@@ -9,7 +9,7 @@ import type { NearestSafeSpot } from "../services/safeSpots";
 import type { DownloadedReportMedia } from "../services/storage";
 import type { LivenessAssessment } from "../services/video";
 import { VERIFICATION_CONFIG, type HazardTag } from "./config";
-import { aggregateSignals, checkPreMediaRules, decide, type AggregatedSignals, type DecisionResult } from "./decision";
+import { aggregateSignals, checkPreMediaRules, decide, isFloodHazardType, type AggregatedSignals, type DecisionResult } from "./decision";
 import { buildRejectedUpdate, buildVerifiedUpdate, formatMalaysiaYear, formatReportNumber, type FloodReportRecord } from "./reportUpdates";
 import type { TriggerSource, VerificationRepository, VerificationRunAudit } from "./repository";
 
@@ -164,13 +164,18 @@ export function createVerificationEngine(deps: VerificationEngineDeps): Verifica
         liveness = await deps.media.assessLiveness({ videoPath: downloaded.videoPath, photoBuffer: downloaded.photo, reportCreatedAt: report.created_at?.toDate?.(), workDir });
 
         if (liveness.status === "fail") {
-          decision = decide({ location: report.location, hasPhoto: Boolean(downloaded.photo), hasVideo: Boolean(downloaded.videoPath), liveness, signals: null });
+          decision = decide({ hazardType: report.hazard_type, location: report.location, hasPhoto: Boolean(downloaded.photo), hasVideo: Boolean(downloaded.videoPath), liveness, signals: null });
         } else {
-          const photoSignals = downloaded.photo ? await deps.ml.analyzeImageSignals(downloaded.photo) : null;
-          const frameSignals: ImageSignals[] = [];
-          for (const frame of liveness.frames) frameSignals.push(await deps.ml.analyzeImageSignals(frame));
-          signals = aggregateSignals(photoSignals, frameSignals);
-          decision = decide({ location: report.location, hasPhoto: Boolean(downloaded.photo), hasVideo: Boolean(downloaded.videoPath), liveness, signals });
+          const hasVisualMedia = Boolean(downloaded.photo || liveness.frames.length > 0);
+          if (!isFloodHazardType(report.hazard_type)) {
+            decision = decide({ hazardType: report.hazard_type, location: report.location, hasPhoto: Boolean(downloaded.photo), hasVideo: Boolean(downloaded.videoPath), hasVisualMedia, liveness, signals: null });
+          } else {
+            const photoSignals = downloaded.photo ? await deps.ml.analyzeImageSignals(downloaded.photo) : null;
+            const frameSignals: ImageSignals[] = [];
+            for (const frame of liveness.frames) frameSignals.push(await deps.ml.analyzeImageSignals(frame));
+            signals = aggregateSignals(photoSignals, frameSignals);
+            decision = decide({ hazardType: report.hazard_type, location: report.location, hasPhoto: Boolean(downloaded.photo), hasVideo: Boolean(downloaded.videoPath), hasVisualMedia, liveness, signals });
+          }
         }
       }
 
@@ -188,7 +193,7 @@ export function createVerificationEngine(deps: VerificationEngineDeps): Verifica
           images: selectTieBreakerImages(downloaded.photo, liveness?.frames ?? []),
           report: { id: report.id, hazard_type: report.hazard_type, severity: report.severity, description: report.description, location_name: report.location?.location_name, questionnaire: report.questionnaire },
           livenessSummary: { status: liveness?.status ?? "unavailable", soft_flags: liveness?.soft_flags ?? [], motion_mean: liveness?.motion_mean ?? null, min_photo_frame_hamming: liveness?.min_photo_frame_hamming ?? null },
-          localSignalsSummary: { clsFlood: signals?.combined.clsFlood ?? 0, clsVeto: signals?.combined.clsVeto ?? 0, segScore: signals?.combined.segScore ?? 0, localScore: signals?.combined.localScore ?? 0, agree: signals?.agree ?? false, clsVerdict: signals?.combined.clsVerdict ?? "no_flood", segVerdict: signals?.combined.segVerdict ?? "no_water" },
+          localSignalsSummary: signals ? { clsFlood: signals.combined.clsFlood, clsVeto: signals.combined.clsVeto, segScore: signals.combined.segScore, localScore: signals.combined.localScore, agree: signals.agree, clsVerdict: signals.combined.clsVerdict, segVerdict: signals.combined.segVerdict } : null,
         });
         geminiCalls.push(tieRes.usage);
         verified = tieRes.is_genuine_flood;
